@@ -2,11 +2,11 @@
 
 import { useMemo } from "react";
 import * as LucideIcons from "lucide-react";
-import type { LucideProps } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 
 /**
  * Динамически рендерит иконку по имени из lucide-react.
- * Если иконка не найдена, возвращает запасную.
+ * Если иконка не найдена, возвращает запасную (Circle).
  */
 export function CategoryIcon({
   name,
@@ -20,7 +20,7 @@ export function CategoryIcon({
   className?: string;
 }) {
   const Icon = useMemo(() => {
-    const lib = LucideIcons as Record<string, React.ComponentType<LucideProps>>;
+    const lib = LucideIcons as unknown as Record<string, LucideIcon>;
     return lib[name] || lib.Circle;
   }, [name]);
 
@@ -38,7 +38,7 @@ export function CategoryIcon({
   );
 }
 
-export const ACCOUNT_ICONS: Record<string, React.ComponentType<LucideProps>> = {
+export const ACCOUNT_ICONS: Record<string, LucideIcon> = {
   cash: LucideIcons.Banknote,
   card: LucideIcons.CreditCard,
   savings: LucideIcons.PiggyBank,
