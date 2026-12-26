@@ -255,9 +255,9 @@ export function MoreScreen() {
               <Store size={16} className="text-teal-400" />
             </span>
             <div className="flex-1">
-              <div className="text-sm font-medium">Учёт товара (магазин)</div>
+              <div className="text-sm font-medium">Магазин — старая версия (shop.html)</div>
               <div className="text-xs text-muted-foreground">
-                Касса, склад и клиенты розницы — в новой вкладке
+                Появился нативный раздел «Магазин» — перенесите данные: Магазин → Отчёт → Импорт
               </div>
             </div>
           </a>

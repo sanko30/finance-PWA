@@ -9,14 +9,15 @@ import { BudgetsScreen } from "@/components/finance/screens/BudgetsScreen";
 import { AnalyticsScreen } from "@/components/finance/screens/AnalyticsScreen";
 import { RecurringScreen } from "@/components/finance/screens/RecurringScreen";
 import { MoreScreen } from "@/components/finance/screens/MoreScreen";
+import { ShopScreen } from "@/components/finance/screens/ShopScreen";
 import { TransactionDialog } from "@/components/finance/TransactionDialog";
 import { Button } from "@/components/ui/button";
-import { Home, ListOrdered, Wallet, PiggyBank, BarChart3, MoreHorizontal, Plus, Repeat, RefreshCw } from "lucide-react";
+import { Home, ListOrdered, Wallet, PiggyBank, BarChart3, MoreHorizontal, Plus, Repeat, RefreshCw, Store } from "lucide-react";
 import type { Transaction, TransactionType } from "@/lib/finance/types";
 import { format } from "date-fns";
 import { ru } from "date-fns/locale";
 
-type Tab = "home" | "transactions" | "accounts" | "budgets" | "analytics" | "recurring" | "more";
+type Tab = "home" | "transactions" | "accounts" | "shop" | "budgets" | "analytics" | "recurring" | "more";
 
 interface NavItem {
   id: Tab;
@@ -28,6 +29,7 @@ const PRIMARY_NAV: NavItem[] = [
   { id: "home", label: "Главная", icon: Home },
   { id: "transactions", label: "Операции", icon: ListOrdered },
   { id: "accounts", label: "Счета", icon: Wallet },
+  { id: "shop", label: "Магазин", icon: Store },
   { id: "analytics", label: "Аналитика", icon: BarChart3 },
   { id: "more", label: "Ещё", icon: MoreHorizontal },
 ];
@@ -188,6 +190,7 @@ export default function FinanceApp() {
             />
           )}
           {tab === "accounts" && <AccountsScreen />}
+          {tab === "shop" && <ShopScreen />}
           {tab === "budgets" && <BudgetsScreen />}
           {tab === "analytics" && <AnalyticsScreen />}
           {tab === "recurring" && <RecurringScreen />}
@@ -217,7 +220,7 @@ export default function FinanceApp() {
       {/* Нижняя навигация */}
       <nav className="fixed bottom-0 left-0 right-0 z-30">
         <div className="mx-auto max-w-2xl glass safe-bottom border-t border-border/40">
-          <div className="grid grid-cols-5 gap-1 px-2 py-2">
+          <div className="grid grid-cols-6 gap-1 px-2 py-2">
             {PRIMARY_NAV.map((item) => {
               const Icon = item.icon;
               const isActive = tab === item.id;
@@ -266,6 +269,7 @@ function tabLabel(tab: Tab): string {
     home: "Главная",
     transactions: "Операции",
     accounts: "Счета",
+    shop: "Магазин",
     budgets: "Бюджеты",
     analytics: "Аналитика",
     recurring: "Регулярные",
