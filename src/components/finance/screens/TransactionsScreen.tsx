@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatMoney, formatDate } from "@/lib/finance/format";
-import { Plus, Filter, TrendingDown, TrendingUp, ArrowLeftRight, Search } from "lucide-react";
+import { Plus, Minus, TrendingDown, TrendingUp, ArrowLeftRight, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import type { TransactionType } from "@/lib/finance/types";
 import { format, subMonths } from "date-fns";
@@ -156,14 +156,36 @@ export function TransactionsScreen({ onAddTransaction, onSelectTransaction }: Tr
         emptyHint="За этот месяц операций нет"
       />
 
-      {/* FAB кнопка добавления */}
-      <Button
-        onClick={() => onAddTransaction("expense")}
-        className="fixed bottom-24 right-4 h-14 w-14 rounded-full shadow-lg glow-violet z-30 md:absolute md:right-6"
-        size="icon"
-      >
-        <Plus size={24} />
-      </Button>
+      {/* Быстрое добавление: доход, расход и перевод */}
+      <div className="fixed bottom-24 right-4 z-30 flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => onAddTransaction("income")}
+          className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/25 transition-transform active:scale-95"
+          aria-label="Добавить доход"
+          title="Доход"
+        >
+          <Plus size={23} strokeWidth={2.5} />
+        </button>
+        <button
+          type="button"
+          onClick={() => onAddTransaction("expense")}
+          className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-500 text-white shadow-lg shadow-rose-500/25 transition-transform active:scale-95"
+          aria-label="Добавить расход"
+          title="Расход"
+        >
+          <Minus size={23} strokeWidth={2.5} />
+        </button>
+        <button
+          type="button"
+          onClick={() => onAddTransaction("transfer")}
+          className="flex h-12 w-12 items-center justify-center rounded-full bg-violet-500 text-white shadow-lg shadow-violet-500/25 transition-transform active:scale-95"
+          aria-label="Перевод между счетами"
+          title="Перевод между счетами"
+        >
+          <ArrowLeftRight size={22} strokeWidth={2.5} />
+        </button>
+      </div>
     </div>
   );
 }

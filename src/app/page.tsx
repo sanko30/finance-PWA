@@ -241,8 +241,8 @@ export default function FinanceApp() {
         </div>
       </nav>
 
-      {/* FAB на главной и других вкладках */}
-      {(tab === "home" || tab === "transactions") && (
+      {/* FAB на главной. На вкладке «Операции» отдельные кнопки дохода, расхода и перевода. */}
+      {tab === "home" && (
         <Button
           onClick={() => openAdd("expense")}
           className="fixed bottom-20 right-4 h-14 w-14 rounded-full glow-violet z-30 shadow-xl"
