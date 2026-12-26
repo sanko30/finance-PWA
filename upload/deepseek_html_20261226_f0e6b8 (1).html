@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#2a7">
+<title>Учёт товара</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  *{box-sizing:border-box}
+  body{font-family:system-ui,sans-serif;margin:0;padding:10px;background:#f2f3f5;font-size:15px}
+  .card{background:#fff;border-radius:12px;padding:12px;margin-bottom:10px;box-shadow:0 1px 3px #0001}
+  input,select,button{font-size:15px;padding:9px;margin:3px 0;width:100%;border:1px solid #ccc;border-radius:8px}
+  button{background:#2a7;color:#fff;border:none;cursor:pointer;font-weight:600}
+  button.sec{background:#888} button.del{background:#c33;width:auto;padding:4px 9px;font-size:13px;margin:0}
+  button.warn{background:#e90} button.small{width:auto;padding:4px 9px;font-size:13px;margin:0}
+  button.active{background:#2a7;color:#fff;border-color:#1c5}
+  .row{display:flex;gap:6px}.row>*{flex:1;min-width:0}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  td,th{border-bottom:1px solid #eee;padding:5px;text-align:left;vertical-align:top}
+  .tabs{display:flex;gap:4px;margin-bottom:10px;position:sticky;top:0;background:#f2f3f5;padding:4px 0;z-index:5}
+  .tabs button{background:#ddd;color:#333;padding:8px 2px;font-size:13px}
+  .tabs button.active{background:#2a7;color:#fff}
+  h3{margin:2px 0 8px;font-size:16px}
+  .muted{color:#777;font-size:13px}
+  .big{font-size:18px;font-weight:700}
+  .ok{color:#2a7}.bad{color:#c33}.low{color:#e90}
+  .bar{height:14px;background:#2a7;border-radius:3px;min-width:2px}
+  .bar-row{display:flex;align-items:center;gap:6px;margin:3px 0;font-size:12px}
+  .bar-row .lbl{width:52px;flex-shrink:0}
+  .bar-row .barwrap{flex:1;background:#eee;border-radius:3px}
+  .lock{position:fixed;inset:0;background:#f2f3f5;display:flex;align-items:center;justify-content:center;z-index:100;flex-direction:column}
+  .lock input{width:160px;text-align:center;font-size:24px;letter-spacing:6px}
+  .lock button{width:160px}
+  .thumb{width:40px;height:40px;object-fit:cover;border-radius:6px;cursor:pointer;border:1px solid #ddd;background:#f5f5f5}
+  .photo-view{position:fixed;inset:0;background:#000d;display:flex;align-items:center;justify-content:center;z-index:200}
+  .photo-view img{max-width:95%;max-height:90%;border-radius:8px}
+  .photo-view .close{position:absolute;top:16px;right:16px;background:#c33;width:auto;padding:8px 14px;border-radius:20px}
+  .subtab{display:flex;gap:4px;margin-bottom:8px}
+  .subtab button{background:#ddd;color:#333;font-size:13px;padding:6px}
+  .subtab button.active{background:#2a7;color:#fff}
+  .photo-preview{width:100%;max-height:200px;object-fit:cover;border-radius:8px;margin:4px 0}
+  .tag{display:inline-block;background:#eef;border-radius:10px;padding:2px 7px;font-size:12px;margin:1px}
+  .pager{display:flex;gap:6px;align-items:center;justify-content:center;margin:8px 0;font-size:13px}
+  .pager button{width:auto;padding:6px 12px}
+  .loading{text-align:center;color:#777;padding:8px;font-size:13px}
+  .pay-btn{
+    background:#f0f2f5;color:#333;border:2px solid #ddd;
+    border-radius:10px;flex:1;padding:8px 2px;
+    display:flex;flex-direction:column;align-items:center;gap:3px;
+    font-size:12px;font-weight:600;line-height:1.1;
+  }
+  .pay-btn svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .pay-btn span{font-size:11px}
+  .pay-btn.active{background:#2a7;color:#fff;border-color:#1c5}
+  .retail-btn{flex:0 0 42%;font-size:13px}
+  .qr-screen{position:fixed;inset:0;background:#fff;z-index:300;overflow:auto;padding:16px;text-align:center}
+  .qr-screen h2{margin:4px 0}
+  .qr-screen img{width:280px;height:280px;max-width:90%;object-fit:contain;margin:10px auto;display:block;border:1px solid #eee;border-radius:8px}
+  .qr-screen .sum{font-size:30px;font-weight:700;margin:8px 0}
+  .qr-screen .hint{color:#555;font-size:15px;margin:8px 0 14px}
+  .qr-screen button{max-width:320px;margin:6px auto}
+</style>
+</head>
+<body>
+
+<div class="lock" id="lock-screen" style="display:none">
+  <h3>Введите PIN</h3>
+  <input id="lock-pin" type="password" inputmode="numeric" maxlength="6">
+  <button onclick="checkPin()">Войти</button>
+  <p class="muted" id="lock-err"></p>
+</div>
+
+<div id="app">
+
+<div class="tabs">
+  <button class="active" data-tab="sale">Продажа</button>
+  <button data-tab="products">Товары</button>
+  <button data-tab="clients">Клиенты</button>
+  <button data-tab="report">Отчёт</button>
+  <button data-tab="settings">⚙</button>
+</div>
+
+<!-- ============ ПРОДАЖА ============ -->
+<div id="tab-sale">
+  <div class="card">
+    <h3>Корзина</h3>
+    <input id="s-search" placeholder="🔍 Поиск товара (название/штрихкод)..." oninput="renderSaleSelect()">
+    <select id="s-product"></select>
+    <div class="row">
+      <input id="s-qty" type="number" value="1">
+      <button onclick="addToCart()">+ В корзину</button>
+    </div>
+    <table id="cart-table"></table>
+    <h3 id="cart-total">Итого: 0 ₽</h3>
+  </div>
+  <div class="card">
+    <h3>Оформление</h3>
+    <div class="row" style="align-items:stretch;margin-bottom:6px">
+      <button id="btn-retail" class="sec retail-btn active" onclick="selectRetail()">Розничный клиент</button>
+      <input id="s-client-search" list="s-client-list" placeholder="🔍 Клиент или новый..." oninput="onClientSearchInput()" style="flex:1">
+    </div>
+    <datalist id="s-client-list"></datalist>
+    <div class="pay-row" style="display:flex;gap:6px;margin:4px 0">
+      <button class="pay-btn active" data-pay="cash" onclick="selectPay('cash')">
+        <svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>
+        <span>Нал</span>
+      </button>
+      <button class="pay-btn" data-pay="transfer" onclick="selectPay('transfer')">
+        <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/></svg>
+        <span>Перевод</span>
+      </button>
+      <button class="pay-btn" data-pay="debt" onclick="selectPay('debt')">
+        <svg viewBox="0 0 24 24"><path d="M4 4h13l3 3v13H4z"/><line x1="8" y1="10" x2="16" y2="10"/><line x1="8" y1="14" x2="16" y2="14"/><line x1="8" y1="18" x2="12" y2="18"/></svg>
+        <span>Долг</span>
+      </button>
+      <button class="pay-btn" data-pay="prepay" onclick="selectPay('prepay')">
+        <svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M3 8l9-5 9 5"/><line x1="12" y1="8" x2="12" y2="20"/></svg>
+        <span>Предопл.</span>
+      </button>
+    </div>
+    <button onclick="completeSale()">Провести продажу</button>
+  </div>
+  <div class="card">
+    <h3>История продаж</h3>
+    <table id="sales-history"></table>
+  </div>
+</div>
+
+<!-- ============ ТОВАРЫ ============ -->
+<div id="tab-products" style="display:none">
+  <div class="card">
+    <h3 id="p-form-title">Добавить товар</h3>
+    <input id="p-name" placeholder="Название">
+    <div class="row">
+      <input id="p-buy" type="number" placeholder="Закупка">
+      <input id="p-sell" type="number" placeholder="Цена">
+      <input id="p-stock" type="number" placeholder="Остаток">
+    </div>
+    <input id="p-cat" placeholder="Категория" list="cat-list">
+    <datalist id="cat-list"></datalist>
+    <div class="row">
+      <input id="p-barcode" placeholder="Штрихкод">
+      <input id="p-unit" placeholder="Ед. изм." value="шт.">
+    </div>
+    <input id="p-supplier" placeholder="Поставщик">
+    <input type="file" id="p-photo" accept="image/*" capture="environment" style="display:none" onchange="onPhotoSelected(event)">
+    <button class="sec" onclick="el('p-photo').click()">📷 Сделать фото / выбрать</button>
+    <img id="p-photo-preview" class="photo-preview" style="display:none">
+    <input type="hidden" id="p-photo-data">
+    <input type="hidden" id="p-photo-changed" value="0">
+    <button onclick="saveProduct()">Сохранить товар</button>
+    <button class="sec" onclick="resetProductForm()" id="p-cancel-edit" style="display:none">Отмена</button>
+  </div>
+  <div class="card">
+    <h3>Товары <span class="muted" id="p-count"></span></h3>
+    <input id="p-search" placeholder="🔍 Поиск по названию или штрихкоду..." oninput="onSearchChange()">
+    <select id="p-filter-cat" onchange="onSearchChange()"><option value="">Все категории</option></select>
+    <table id="products-table"></table>
+    <div class="pager" id="products-pager"></div>
+  </div>
+  <div class="card">
+    <h3>Приход товара</h3>
+    <select id="restock-product"></select>
+    <div class="row">
+      <input id="restock-qty" type="number" value="1">
+      <input id="restock-cost" type="number" placeholder="Сумма закупки">
+    </div>
+    <button onclick="restock()">Оприходовать</button>
+  </div>
+</div>
+
+<!-- ============ КЛИЕНТЫ ============ -->
+<div id="tab-clients" style="display:none">
+  <div class="card">
+    <h3>Добавить клиента</h3>
+    <input id="c-name" placeholder="Имя / телефон">
+    <button onclick="addClient()">Добавить</button>
+  </div>
+  <div class="card">
+    <h3>Клиенты</h3>
+    <input id="c-search" placeholder="🔍 Поиск..." oninput="renderClients()">
+    <table id="clients-table"></table>
+  </div>
+  <div class="card">
+    <h3>Внести предоплату</h3>
+    <select id="pre-client"></select>
+    <div class="row">
+      <input id="pre-amount" type="number" placeholder="Сумма">
+      <select id="pre-method"><option value="cash">Наличные</option><option value="transfer">Перевод</option></select>
+    </div>
+    <button onclick="addPrepay()">Внести</button>
+  </div>
+  <div class="card">
+    <h3>Погасить долг</h3>
+    <select id="debt-client"></select>
+    <div class="row">
+      <input id="debt-amount" type="number" placeholder="Сумма">
+      <select id="debt-method"><option value="cash">Наличные</option><option value="transfer">Перевод</option></select>
+    </div>
+    <button onclick="payDebt()">Погасить</button>
+  </div>
+</div>
+
+<!-- ============ ОТЧЁТ ============ -->
+<div id="tab-report" style="display:none">
+  <div class="card">
+    <h3>Отчёт за период</h3>
+    <div class="row">
+      <input id="rep-from" type="date">
+      <input id="rep-to" type="date">
+    </div>
+    <div class="subtab">
+      <button class="active" data-sub="summary" onclick="switchSub('summary')">Сводка</button>
+      <button data-sub="debts" onclick="switchSub('debts')">Долги</button>
+      <button data-sub="prepays" onclick="switchSub('prepays')">Предоплаты</button>
+      <button data-sub="chart" onclick="switchSub('chart')">График</button>
+    </div>
+    <div id="rep-summary"></div>
+    <div id="rep-debts" style="display:none"></div>
+    <div id="rep-prepays" style="display:none"></div>
+    <div id="rep-chart" style="display:none"></div>
+    <hr>
+    <button class="sec" onclick="exportCSV('sales')">CSV: продажи</button>
+    <button class="sec" onclick="exportCSV('products')">CSV: товары</button>
+    <button class="sec" onclick="exportCSV('clients')">CSV: клиенты</button>
+  </div>
+</div>
+
+<!-- ============ НАСТРОЙКИ ============ -->
+<div id="tab-settings" style="display:none">
+  <div class="card">
+    <h3>Пароль на вход</h3>
+    <input id="set-pin" type="password" inputmode="numeric" maxlength="6" placeholder="PIN 4–6 цифр, пусто = без пароля">
+    <button onclick="setPin()">Сохранить PIN</button>
+  </div>
+
+  <div class="card">
+    <h3>QR для оплаты (СберБанк Онлайн)</h3>
+    <p class="muted">Сгенерируйте QR в СберБанк Онлайн (Самозанятость → QR для оплаты), сохраните картинку и загрузите сюда. При продаже переводом приложение покажет этот QR и сумму.</p>
+    <input type="file" id="qr-file" accept="image/*" onchange="onQrSelected(event)">
+    <div id="qr-preview-wrap" style="display:none;text-align:center">
+      <img id="qr-preview" style="width:220px;height:220px;object-fit:contain;border:1px solid #eee;border-radius:8px;margin:6px auto;display:block">
+      <button class="del" onclick="removeQr()">Удалить QR</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Импорт из Excel</h3>
+    <p class="muted">Поддерживаются файлы товаров и остатков.<br>
+      Колонки определяются автоматически по заголовкам:<br>
+      <b>Наименование/Название, Категория/Название группы/Полная группа, Закупочная, Розничная, Остаток, Штрихкоды, Поставщик, Ед. измерения</b></p>
+    <input type="file" id="xlsx-file" accept=".xlsx,.xls,.csv" onchange="onXlsxSelected(event)">
+    <div id="xlsx-preview"></div>
+  </div>
+
+  <div class="card">
+    <h3>Резервная копия</h3>
+    <button onclick="exportData()">Скачать копию (JSON, без фото)</button>
+    <input type="file" id="import-file" accept=".json" onchange="importData(event)">
+    <p class="muted">JSON не включает фото и QR. Для полной копии — кнопка ниже.</p>
+    <button class="sec" onclick="exportFullBackup()">Полная копия (с фото и QR)</button>
+    <label class="muted"><input type="checkbox" id="auto-backup" style="width:auto" onchange="toggleAutoBackup()"> Напоминать о копии раз в день</label>
+  </div>
+
+  <div class="card">
+    <h3>Хранилище</h3>
+    <p class="muted" id="storage-info"></p>
+    <button class="sec" onclick="showStorageInfo()">Обновить информацию</button>
+    <button class="del" onclick="clearAllPhotos()">Удалить все фото товаров</button>
+  </div>
+  <div class="card">
+    <h3>Очистка</h3>
+    <button class="del" onclick="clearAll()">Удалить все данные</button>
+  </div>
+</div>
+
+</div>
+
+<script>
+/* ================= ХРАНИЛИЩЕ ================= */
+const DB = { products:[], clients:[], sales:[], cart:[], ops:[], settings:{pin:'', autoBackup:false, lastBackup:''} };
+const save = () => { try{ localStorage.setItem('shopdb', JSON.stringify(DB)); }catch(e){ alert('Не хватает места в localStorage! Сделайте копию.'); } };
+const load = () => { const d = localStorage.getItem('shopdb'); if(d){ const p=JSON.parse(d); Object.assign(DB,p); DB.settings=Object.assign({pin:'',autoBackup:false,lastBackup:''},p.settings||{}); } };
+const el = id => document.getElementById(id);
+const val = id => el(id).value;
+const money = n => (Math.round(n*100)/100).toLocaleString('ru-RU') + ' ₽';
+
+/* ================= IndexedDB (фото товаров + QR) ================= */
+const PHOTO_DB = 'shop_photos_db';
+const PHOTO_STORE = 'photos';
+let photoDB = null;
+
+function openPhotoDB(){
+  return new Promise((resolve, reject) => {
+    if(photoDB){ resolve(photoDB); return; }
+    const req = indexedDB.open(PHOTO_DB, 1);
+    req.onupgradeneeded = e => {
+      const db = e.target.result;
+      if(!db.objectStoreNames.contains(PHOTO_STORE)) db.createObjectStore(PHOTO_STORE);
+    };
+    req.onsuccess = e => { photoDB = e.target.result; resolve(photoDB); };
+    req.onerror = () => reject(req.error);
+  });
+}
+async function photoPut(id, dataUrl){
+  const db = await openPhotoDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PHOTO_STORE, 'readwrite');
+    tx.objectStore(PHOTO_STORE).put(dataUrl, String(id));
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+async function photoGet(id){
+  const db = await openPhotoDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PHOTO_STORE, 'readonly');
+    const req = tx.objectStore(PHOTO_STORE).get(String(id));
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function photoDel(id){
+  const db = await openPhotoDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PHOTO_STORE, 'readwrite');
+    tx.objectStore(PHOTO_STORE).delete(String(id));
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+async function photoCount(){
+  const db = await openPhotoDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PHOTO_STORE, 'readonly');
+    const req = tx.objectStore(PHOTO_STORE).count();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function photoAllKeys(){
+  const db = await openPhotoDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PHOTO_STORE, 'readonly');
+    const req = tx.objectStore(PHOTO_STORE).getAllKeys();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+const photoCache = {};
+const QR_KEY = '__sbp_qr__';
+
+/* ================= ПАРОЛЬ ================= */
+function setPin(){
+  const pin = val('set-pin').trim();
+  if(pin && !/^\d{4,6}$/.test(pin)){ alert('PIN — 4–6 цифр'); return; }
+  DB.settings.pin = pin; save(); el('set-pin').value='';
+  alert(pin ? 'PIN установлен' : 'PIN удалён');
+}
+function checkPin(){
+  if(val('lock-pin') === DB.settings.pin){ el('lock-screen').style.display='none'; el('app').style.display=''; }
+  else { el('lock-err').textContent='Неверный PIN'; el('lock-pin').value=''; }
+}
+function checkLock(){
+  if(DB.settings.pin){ el('lock-screen').style.display='flex'; el('app').style.display='none'; }
+  else { el('lock-screen').style.display='none'; el('app').style.display=''; }
+}
+
+/* ================= ТАБЫ ================= */
+document.querySelectorAll('.tabs button').forEach(b=>{
+  b.onclick = () => {
+    document.querySelectorAll('.tabs button').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    ['sale','products','clients','report','settings'].forEach(t=>{
+      el('tab-'+t).style.display = (t===b.dataset.tab) ? '' : 'none';
+    });
+    if(b.dataset.tab==='sale'){ renderSale(); }
+    if(b.dataset.tab==='products') renderProducts();
+    if(b.dataset.tab==='clients') renderClients();
+    if(b.dataset.tab==='report') renderReport();
+    if(b.dataset.tab==='settings'){ showStorageInfo(); renderQrSettings(); }
+  };
+});
+
+/* ================= QR ДЛЯ ОПЛАТЫ ================= */
+function onQrSelected(e){
+  const f = e.target.files[0]; if(!f) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    const data = reader.result;
+    await photoPut(QR_KEY, data);
+    DB.settings.qr = true; save();
+    renderQrSettings();
+  };
+  reader.readAsDataURL(f);
+}
+async function removeQr(){
+  if(!confirm('Удалить QR?')) return;
+  await photoDel(QR_KEY);
+  DB.settings.qr = false; save();
+  renderQrSettings();
+}
+async function renderQrSettings(){
+  const has = DB.settings.qr;
+  if(!has){ el('qr-preview-wrap').style.display='none'; return; }
+  const data = await photoGet(QR_KEY);
+  if(!data){ el('qr-preview-wrap').style.display='none'; return; }
+  el('qr-preview').src = data;
+  el('qr-preview-wrap').style.display='block';
+}
+async function showQrScreen(amount){
+  const data = await photoGet(QR_KEY);
+  if(!data){
+    if(confirm('QR для оплаты не загружен. Открыть настройки?')){
+      document.querySelector('.tabs button[data-tab="settings"]').click();
+    }
+    return;
+  }
+  const div = document.createElement('div');
+  div.className = 'qr-screen';
+  div.innerHTML = `
+    <h2>Оплата переводом</h2>
+    <div class="sum">${money(amount)}</div>
+    <img src="${data}">
+    <div class="hint">Отсканируйте QR в СберБанк Онлайн<br>и введите сумму <b>${Math.round(amount*100)/100}</b> ₽</div>
+    <button class="sec" onclick="this.parentNode.remove()">Готово / закрыть</button>
+  `;
+  document.body.appendChild(div);
+}
+
+/* ================= ★ ИМПОРТ XLSX (товары + остатки) ================= */
+let xlsxParsed = null;
+
+function onXlsxSelected(e){
+  const f = e.target.files[0]; if(!f) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try{
+      const wb = XLSX.read(ev.target.result, {type:'array'});
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const json = XLSX.utils.sheet_to_json(ws, {defval:''});
+      if(!json.length){ alert('Файл пустой'); return; }
+
+      const headers = Object.keys(json[0]);
+      const find = (...names) => {
+        for(const n of names){
+          const h = headers.find(x => x.toLowerCase().trim().includes(n));
+          if(h) return h;
+        }
+        return undefined;
+      };
+      const map = {
+        name:     find('наименование','название товара','товар','name'),
+        cat:      find('название группы','категория','группа','cat'),
+        fullCat:  find('полная группа','full'),
+        buy:      find('закупочная','закуп','себестоим','buy'),
+        sell:     find('розничная','цена','продаж','sell','price'),
+        stock:    find('остаток','количество','кол-во','qty','stock'),
+        barcode:  find('штрихкод','штрих-код','barcode'),
+        unit:     find('ед. измерения','единица','ед.изм','unit'),
+        supplier: find('поставщик','supplier')
+      };
+
+      if(!map.name || !map.sell){
+        alert('Не найдены колонки названия и цены.\nЗаголовки: '+headers.join(', '));
+        return;
+      }
+
+      const toNum = v => {
+        if(typeof v === 'number') return v;
+        const s = String(v||'').replace(/\s/g,'').replace(',','.');
+        const n = parseFloat(s);
+        return isNaN(n) ? 0 : n;
+      };
+
+      const rows = json.map(r => {
+        let cat = map.cat ? String(r[map.cat]||'').trim() : '';
+        if(cat && cat.includes('/')) cat = cat.split('/').filter(Boolean).pop() || cat;
+        return {
+          name:     String(r[map.name]||'').trim(),
+          cat,
+          fullCat:  map.fullCat ? String(r[map.fullCat]||'').trim() : '',
+          buy:      map.buy ? toNum(r[map.buy]) : 0,
+          sell:     toNum(r[map.sell]),
+          stock:    map.stock ? toNum(r[map.stock]) : 0,
+          barcode:  map.barcode ? String(r[map.barcode]||'').trim() : '',
+          unit:     map.unit ? String(r[map.unit]||'').trim() : 'шт.',
+          supplier: map.supplier ? String(r[map.supplier]||'').trim() : ''
+        };
+      }).filter(r => r.name && r.sell > 0);
+
+      if(!rows.length){ alert('Нет корректных строк (нужны название и цена > 0)'); return; }
+      xlsxParsed = rows;
+      renderXlsxPreview(rows, headers, map);
+    }catch(err){ alert('Ошибка чтения файла: '+err.message); }
+  };
+  reader.readAsArrayBuffer(f);
+}
+
+function renderXlsxPreview(rows, headers, map){
+  const preview = rows.slice(0,5).map(r=>
+    `<tr><td>${r.name}</td><td>${r.cat}</td><td>${r.buy}</td><td>${r.sell}</td><td>${r.stock}</td><td>${r.barcode}</td></tr>`).join('');
+  const used = Object.entries(map).filter(([k,v])=>v)
+    .map(([k,v])=>`${({name:'название',cat:'категория',fullCat:'полная группа',buy:'закупка',sell:'цена',stock:'остаток',barcode:'штрихкод',unit:'ед.изм.',supplier:'поставщик'})[k]} → «${v}»`).join('<br>');
+  const noStock = !map.stock ? '<p class="muted">⚠️ Колонки остатка нет — остатки будут 0.</p>' : '';
+  el('xlsx-preview').innerHTML = `
+    <p class="ok">Найдено строк: <b>${rows.length}</b></p>
+    <p class="muted">Сопоставление колонок:<br>${used}</p>
+    ${noStock}
+    <table><tr><th>Название</th><th>Кат.</th><th>Закуп</th><th>Цена</th><th>Ост.</th><th>ШК</th></tr>${preview}</table>
+    ${rows.length>5?'<p class="muted">… и ещё '+(rows.length-5)+'</p>':''}
+    <select id="xlsx-mode">
+      <option value="update">Добавить новые + обновить существующие по названию</option>
+      <option value="stock">Только обновить остатки и штрихкоды</option>
+      <option value="add">Добавить только новые (пропустить дубли)</option>
+      <option value="replace">Заменить всё (удалить старые товары)</option>
+    </select>
+    <button onclick="confirmXlsxImport()">Импортировать</button>
+    <button class="sec" onclick="cancelXlsxImport()">Отмена</button>
+  `;
+}
+function cancelXlsxImport(){
+  xlsxParsed = null; el('xlsx-preview').innerHTML=''; el('xlsx-file').value='';
+}
+function confirmXlsxImport(){
+  if(!xlsxParsed) return;
+  const mode = val('xlsx-mode');
+  let added=0, updated=0, skipped=0, notFound=0;
+
+  if(mode==='replace'){
+    if(!confirm('Удалить все текущие товары и заменить импортом?')) return;
+    DB.products = [];
+  }
+  const byName = new Map(DB.products.map(p=>[p.name.toLowerCase(), p]));
+  xlsxParsed.forEach(r=>{
+    const key = r.name.toLowerCase();
+    const ex = byName.get(key);
+    if(ex){
+      if(mode==='add'){ skipped++; return; }
+      if(r.cat) ex.cat = r.cat;
+      if(r.fullCat) ex.fullCat = r.fullCat;
+      if(r.buy) ex.buy = r.buy;
+      if(r.sell) ex.sell = r.sell;
+      if(mode==='update' || mode==='stock') ex.stock = r.stock;
+      if(r.barcode) ex.barcode = r.barcode;
+      if(r.unit) ex.unit = r.unit;
+      if(r.supplier) ex.supplier = r.supplier;
+      updated++;
+    } else {
+      if(mode==='stock'){ notFound++; return; }
+      const p = {id: Date.now()+Math.floor(Math.random()*1000), name:r.name, cat:r.cat,
+        fullCat:r.fullCat, buy:r.buy, sell:r.sell, stock:r.stock,
+        barcode:r.barcode, unit:r.unit||'шт.', supplier:r.supplier, hasPhoto:false};
+      DB.products.push(p);
+      byName.set(key, p);
+      added++;
+    }
+  });
+  save(); renderProducts(); renderRestockSelect();
+  cancelXlsxImport();
+  alert(`Импорт завершён:\nДобавлено: ${added}\nОбновлено: ${updated}\nПропущено: ${skipped}${mode==='stock'?`\nНе найдено в базе: ${notFound}`:''}`);
+}
+
+/* ================= ФОТО ТОВАРОВ ================= */
+function onPhotoSelected(e){
+  const f = e.target.files[0]; if(!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const maxW = 300;
+      const scale = Math.min(1, maxW / img.width);
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width * scale;
+      canvas.height = img.height * scale;
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      const data = canvas.toDataURL('image/jpeg', 0.55);
+      el('p-photo-data').value = data;
+      el('p-photo-changed').value = '1';
+      el('p-photo-preview').src = data;
+      el('p-photo-preview').style.display = 'block';
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(f);
+}
+async function viewPhoto(id){
+  const data = await photoGet(id);
+  if(!data){ alert('Фото не найдено'); return; }
+  const div = document.createElement('div');
+  div.className = 'photo-view';
+  div.innerHTML = `<img src="${data}"><button class="close" onclick="this.parentNode.remove()">✕</button>`;
+  div.onclick = e => { if(e.target===div) div.remove(); };
+  document.body.appendChild(div);
+}
+async function loadThumb(id){
+  const imgEl = document.querySelector(`img[data-thumb="${id}"]`);
+  if(!imgEl) return;
+  if(photoCache[id]){ imgEl.src = photoCache[id]; return; }
+  const data = await photoGet(id);
+  if(data){ photoCache[id] = data; imgEl.src = data; }
+  else { imgEl.style.visibility='hidden'; }
+}
+
+/* ================= ТОВАРЫ ================= */
+let editingProductId = null;
+let currentPage = 1;
+const PAGE_SIZE = 50;
+
+async function saveProduct(){
+  const name = val('p-name').trim();
+  const buy = +val('p-buy')||0, sell = +val('p-sell'), stock = +val('p-stock')||0;
+  const cat = val('p-cat').trim();
+  const barcode = val('p-barcode').trim();
+  const unit = val('p-unit').trim() || 'шт.';
+  const supplier = val('p-supplier').trim();
+  const photoData = val('p-photo-data');
+  const photoChanged = val('p-photo-changed') === '1';
+  if(!name || !sell){ alert('Нужны название и цена'); return; }
+  let id;
+  if(editingProductId){
+    id = editingProductId;
+    const p = DB.products.find(x=>x.id===id);
+    if(p){ p.name=name; p.buy=buy; p.sell=sell; p.stock=stock; p.cat=cat;
+           p.barcode=barcode; p.unit=unit; p.supplier=supplier; }
+  } else {
+    id = Date.now();
+    DB.products.push({id, name, buy, sell, stock, cat, barcode, unit, supplier, hasPhoto:false});
+  }
+  if(photoChanged){
+    if(photoData){
+      await photoPut(id, photoData);
+      const p = DB.products.find(x=>x.id===id);
+      if(p) p.hasPhoto = true;
+      photoCache[id] = photoData;
+    } else {
+      await photoDel(id);
+      const p = DB.products.find(x=>x.id===id);
+      if(p) p.hasPhoto = false;
+      delete photoCache[id];
+    }
+  }
+  save(); renderProducts(); renderRestockSelect(); resetProductForm();
+}
+function resetProductForm(){
+  ['p-name','p-buy','p-sell','p-stock','p-cat','p-barcode','p-supplier','p-photo-data'].forEach(i=>el(i).value='');
+  el('p-unit').value='шт.';
+  el('p-photo-changed').value='0';
+  el('p-photo-preview').style.display='none';
+  el('p-form-title').textContent='Добавить товар';
+  el('p-cancel-edit').style.display='none';
+  editingProductId = null;
+}
+async function editProduct(id){
+  const p = DB.products.find(x=>x.id===id); if(!p) return;
+  editingProductId = id;
+  el('p-name').value = p.name; el('p-buy').value = p.buy;
+  el('p-sell').value = p.sell; el('p-stock').value = p.stock;
+  el('p-cat').value = p.cat||'';
+  el('p-barcode').value = p.barcode||'';
+  el('p-unit').value = p.unit||'шт.';
+  el('p-supplier').value = p.supplier||'';
+  el('p-photo-data').value=''; el('p-photo-changed').value='0';
+  if(p.hasPhoto){
+    const data = await photoGet(id);
+    if(data){ el('p-photo-preview').src = data; el('p-photo-preview').style.display='block'; }
+  } else el('p-photo-preview').style.display='none';
+  el('p-form-title').textContent='Редактировать товар';
+  el('p-cancel-edit').style.display='';
+  window.scrollTo(0,0);
+}
+async function delProduct(id){
+  if(!confirm('Удалить товар?')) return;
+  const p = DB.products.find(x=>x.id===id);
+  if(p && p.hasPhoto){ await photoDel(id); delete photoCache[id]; }
+  DB.products = DB.products.filter(x=>x.id!==id);
+  save(); renderProducts(); renderRestockSelect();
+}
+function onSearchChange(){ currentPage = 1; renderProducts(); }
+
+function renderProducts(){
+  const q = val('p-search').toLowerCase(), cat = val('p-filter-cat');
+  const cats = [...new Set(DB.products.map(x=>x.cat).filter(Boolean))];
+  el('cat-list').innerHTML = cats.map(c=>`<option value="${c}">`).join('');
+  const curCat = el('p-filter-cat').value;
+  el('p-filter-cat').innerHTML = '<option value="">Все категории</option>' +
+    cats.map(c=>`<option value="${c}" ${c===curCat?'selected':''}>${c}</option>`).join('');
+  const list = DB.products.filter(x=>
+    (!q || x.name.toLowerCase().includes(q) || (x.barcode||'').toLowerCase().includes(q)) &&
+    (!cat || x.cat===cat));
+  el('p-count').textContent = `(${list.length})`;
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  if(currentPage > totalPages) currentPage = totalPages;
+  const start = (currentPage-1) * PAGE_SIZE;
+  const page = list.slice(start, start + PAGE_SIZE);
+  el('products-table').innerHTML =
+    '<tr><th>Фото</th><th>Товар</th><th>Цена</th><th>Ост.</th><th></th></tr>' +
+    page.map(x=>{
+      const st = x.stock<=0 ? 'bad' : (x.stock<=2 ? 'low' : '');
+      return `<tr>
+      <td>${x.hasPhoto?`<img class="thumb" data-thumb="${x.id}" onclick="viewPhoto(${x.id})" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">`:'<span class="muted">—</span>'}</td>
+      <td>${x.name}${x.cat?'<br><span class="tag">'+x.cat+'</span>':''}${x.barcode?'<br><span class="muted">'+x.barcode+'</span>':''}</td>
+      <td>${x.sell}<br><span class="muted">закуп ${x.buy}</span></td>
+      <td class="${st}">${x.stock} ${x.unit||''}</td>
+      <td><button class="small" onclick="editProduct(${x.id})">✎</button>
+          <button class="del" onclick="delProduct(${x.id})">×</button></td>
+    </tr>`;}).join('');
+  page.forEach(x=>{ if(x.hasPhoto) loadThumb(x.id); });
+  el('products-pager').innerHTML = totalPages > 1 ? `
+    <button class="sec" onclick="gotoPage(${currentPage-1})" ${currentPage===1?'disabled':''}>←</button>
+    <span>${currentPage} / ${totalPages}</span>
+    <button class="sec" onclick="gotoPage(${currentPage+1})" ${currentPage===totalPages?'disabled':''}>→</button>
+  ` : '';
+}
+function gotoPage(n){
+  currentPage = n;
+  renderProducts();
+  el('tab-products').scrollIntoView();
+}
+function renderRestockSelect(){
+  el('restock-product').innerHTML = DB.products.map(x=>
+    `<option value="${x.id}">${x.name} (ост. ${x.stock})</option>`).join('');
+}
+function restock(){
+  const id = +val('restock-product'), qty = +val('restock-qty')||0, cost = +val('restock-cost')||0;
+  const p = DB.products.find(x=>x.id===id);
+  if(!p || qty<1){ alert('Ошибка'); return; }
+  p.stock += qty;
+  if(cost>0) DB.ops.push({date:new Date().toISOString(), type:'expense', amount:cost, note:'Закуп: '+p.name});
+  save(); renderProducts(); renderRestockSelect();
+  el('restock-qty').value=1; el('restock-cost').value='';
+  alert('Оприходовано: '+p.name+' +'+qty);
+}
+
+/* ================= КЛИЕНТЫ ================= */
+function addClient(){
+  const name = val('c-name').trim();
+  if(!name){ alert('Введите имя'); return; }
+  DB.clients.push({id:Date.now(), name, debt:0, prepay:0});
+  save(); renderClients(); el('c-name').value='';
+}
+function delClient(id){
+  const c = DB.clients.find(x=>x.id===id);
+  if(c.debt||c.prepay){ alert('Есть долг или предоплата'); return; }
+  if(!confirm('Удалить клиента?')) return;
+  DB.clients = DB.clients.filter(x=>x.id!==id);
+  save(); renderClients();
+}
+function renderClients(){
+  const q = val('c-search').toLowerCase();
+  const list = DB.clients.filter(c=>!q || c.name.toLowerCase().includes(q));
+  el('clients-table').innerHTML =
+    '<tr><th>Клиент</th><th>Долг</th><th>Предоплата</th><th></th></tr>' +
+    list.map(c=>`<tr>
+      <td>${c.name}</td>
+      <td class="${c.debt?'bad':''}">${c.debt?money(c.debt):'-'}</td>
+      <td class="${c.prepay?'ok':''}">${c.prepay?money(c.prepay):'-'}</td>
+      <td><button class="small" onclick="clientHistory(${c.id})">📋</button>
+          <button class="del" onclick="delClient(${c.id})">×</button></td></tr>`).join('');
+  const opts = '<option value="">— выберите клиента —</option>' +
+    DB.clients.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+  ['pre-client','debt-client'].forEach(id=>el(id).innerHTML=opts);
+  renderSaleClients();
+}
+function clientHistory(id){
+  const c = DB.clients.find(x=>x.id===id); if(!c) return;
+  const sales = DB.sales.filter(s=>s.client===c.name);
+  let html = `<div class="card"><h3>${c.name}</h3>
+    <p>Долг: <b class="bad">${money(c.debt)}</b> · Предоплата: <b class="ok">${money(c.prepay)}</b></p><hr>`;
+  html += '<h4>Продажи</h4>';
+  if(!sales.length) html += '<p class="muted">Нет продаж</p>';
+  sales.forEach(s=>{
+    html += `<p>${new Date(s.date).toLocaleString('ru-RU')} — ${money(s.total)} (${({cash:'нал',transfer:'перевод',debt:'долг',prepay:'предоплата'})[s.payment]})</p>`;
+  });
+  const ops = DB.ops.filter(o=>o.client===c.name);
+  html += '<h4>Операции</h4>';
+  if(!ops.length) html += '<p class="muted">Нет операций</p>';
+  ops.forEach(o=>{
+    const label = {prepay_in:'Предоплата', debt_pay:'Погашение долга', sale:'Продажа'}[o.type]||o.type;
+    html += `<p>${new Date(o.date).toLocaleString('ru-RU')} — ${label}: ${money(o.amount)} (${o.method==='cash'?'нал':'перевод'})</p>`;
+  });
+  html += '<button class="sec" onclick="this.parentNode.remove()">Закрыть</button></div>';
+  const d = document.createElement('div'); d.innerHTML = html;
+  d.style.cssText = 'position:fixed;inset:0;background:#0008;z-index:150;overflow:auto;padding:10px';
+  d.onclick = e => { if(e.target===d) d.remove(); };
+  document.body.appendChild(d);
+}
+function addPrepay(){
+  const c = DB.clients.find(x=>x.id===+val('pre-client'));
+  const amount = +val('pre-amount'), method = val('pre-method');
+  if(!c || !(amount>0)){ alert('Выберите клиента и сумму'); return; }
+  c.prepay += amount;
+  DB.ops.push({date:new Date().toISOString(), type:'prepay_in', amount, method, client:c.name});
+  save(); renderClients(); el('pre-amount').value='';
+  alert('Предоплата '+money(amount)+' от '+c.name);
+}
+function payDebt(){
+  const c = DB.clients.find(x=>x.id===+val('debt-client'));
+  let amount = +val('debt-amount'); const method = val('debt-method');
+  if(!c || !(amount>0)){ alert('Выберите клиента и сумму'); return; }
+  if(amount > c.debt) amount = c.debt;
+  c.debt -= amount;
+  DB.ops.push({date:new Date().toISOString(), type:'debt_pay', amount, method, client:c.name});
+  save(); renderClients(); el('debt-amount').value='';
+  alert('Долг погашен на '+money(amount));
+}
+
+/* ================= ПРОДАЖА ================= */
+function renderSale(){
+  renderSaleSelect();
+  renderSaleClients();
+  renderCart();
+  renderSalesHistory();
+}
+function renderSaleSelect(){
+  const q = val('s-search').toLowerCase();
+  const list = DB.products.filter(x=>!q || x.name.toLowerCase().includes(q) || (x.barcode||'').toLowerCase().includes(q));
+  el('s-product').innerHTML = list.map(x=>
+    `<option value="${x.id}">${x.name} (ост. ${x.stock}${x.unit? ' '+x.unit:''}) — ${x.sell}₽</option>`).join('');
+}
+function renderSaleClients(){
+  el('s-client-list').innerHTML = DB.clients.map(c=>`<option value="${c.name}">`).join('');
+}
+function addToCart(){
+  const id = +val('s-product'), qty = +val('s-qty');
+  const p = DB.products.find(x=>x.id===id);
+  if(!p || !(qty>0)){ alert('Ошибка'); return; }
+  if(p.stock < qty){ alert('На складе только '+p.stock); return; }
+  const ex = DB.cart.find(c=>c.id===id);
+  if(ex) ex.qty += qty;
+  else DB.cart.push({id:p.id, name:p.name, qty, price:p.sell, buy:p.buy});
+  save(); renderCart();
+}
+function removeFromCart(i){ DB.cart.splice(i,1); save(); renderCart(); }
+function renderCart(){
+  el('cart-table').innerHTML = DB.cart.map((c,i)=>`<tr>
+    <td>${c.name}</td><td>${c.qty}×${c.price}</td><td>${money(c.qty*c.price)}</td>
+    <td><button class="del" onclick="removeFromCart(${i})">×</button></td></tr>`).join('');
+  const total = DB.cart.reduce((s,c)=>s+c.qty*c.price,0);
+  el('cart-total').textContent = 'Итого: ' + money(total);
+}
+
+let selectedPay = 'cash';
+let selectedClientId = null;
+
+function selectPay(p){
+  selectedPay = p;
+  document.querySelectorAll('.pay-btn').forEach(b=>b.classList.toggle('active', b.dataset.pay===p));
+  if((p==='debt'||p==='prepay') && !el('s-client-search').value.trim()){
+    el('s-client-search').style.borderColor = '#c33';
+  } else {
+    el('s-client-search').style.borderColor = '';
+  }
+}
+function selectRetail(){
+  selectedClientId = null;
+  el('s-client-search').value = '';
+  el('btn-retail').classList.add('active');
+  if(selectedPay==='debt' || selectedPay==='prepay') selectPay('cash');
+  el('s-client-search').style.borderColor = '';
+}
+function onClientSearchInput(){
+  const v = el('s-client-search').value.trim().toLowerCase();
+  const found = DB.clients.find(c=>c.name.toLowerCase()===v);
+  selectedClientId = found ? found.id : null;
+  if(v) el('btn-retail').classList.remove('active');
+  else el('btn-retail').classList.add('active');
+  el('s-client-search').style.borderColor = '';
+}
+function getSaleClient(){
+  const raw = el('s-client-search').value.trim();
+  if(!raw) return null;
+  let c = DB.clients.find(x=>x.name.toLowerCase()===raw.toLowerCase());
+  if(!c){
+    c = {id:Date.now(), name:raw, debt:0, prepay:0};
+    DB.clients.push(c);
+  }
+  return c;
+}
+
+function completeSale(){
+  if(!DB.cart.length){ alert('Корзина пуста'); return; }
+  const payment = selectedPay;
+  let client = null;
+  if(payment==='debt' || payment==='prepay'){
+    client = getSaleClient();
+    if(!client){ alert('Для долга/предоплаты укажите клиента'); el('s-client-search').focus(); return; }
+  } else {
+    const raw = el('s-client-search').value.trim();
+    if(raw) client = getSaleClient();
+  }
+  const total = DB.cart.reduce((s,c)=>s+c.qty*c.price,0);
+  if(payment==='prepay' && client.prepay < total){ alert('Предоплаты недостаточно'); return; }
+  DB.cart.forEach(c=>{ const p=DB.products.find(x=>x.id===c.id); if(p) p.stock -= c.qty; });
+  if(payment==='debt') client.debt += total;
+  if(payment==='prepay') client.prepay -= total;
+  const sale = {id:Date.now(), date:new Date().toISOString(), total, payment,
+    client: client?client.name:null, items: DB.cart.slice(), returned:0, returnItems:[]};
+  DB.sales.push(sale);
+  DB.ops.push({date:sale.date, type:'sale', amount:total, payment, client: sale.client});
+  DB.cart = []; save();
+  renderCart(); renderProducts(); renderRestockSelect(); renderClients(); renderSalesHistory();
+  selectRetail(); selectPay('cash');
+  if(payment === 'transfer'){
+    showQrScreen(total);
+  } else {
+    alert('Продажа '+money(total));
+  }
+}
+
+function renderSalesHistory(){
+  el('sales-history').innerHTML =
+    '<tr><th>Дата</th><th>Сумма</th><th>Оплата</th><th></th></tr>' +
+    DB.sales.slice().reverse().slice(0,30).map(s=>`<tr>
+      <td>${new Date(s.date).toLocaleString('ru-RU')}${s.client?'<br><span class="muted">'+s.client+'</span>':''}${s.returned?'<br><span class="bad">возврат '+money(s.returned)+'</span>':''}</td>
+      <td>${money(s.total)}</td>
+      <td>${{cash:'нал',transfer:'перевод',debt:'долг',prepay:'предоплата'}[s.payment]}</td>
+      <td><button class="warn" onclick="openReturn(${s.id})">↩</button>
+          <button class="small" onclick="showInvoice(${s.id})">📄</button></td>
+    </tr>`).join('');
+}
+function showInvoice(saleId){
+  const s = DB.sales.find(x=>x.id===saleId); if(!s) return;
+  let text = `Продажа от ${new Date(s.date).toLocaleString('ru-RU')}\n`;
+  if(s.client) text += `Клиент: ${s.client}\n`;
+  text += `Оплата: ${{cash:'наличные',transfer:'перевод',debt:'в долг',prepay:'из предоплаты'}[s.payment]}\n\n`;
+  s.items.forEach(it=>{ text += `${it.name} × ${it.qty} — ${money(it.price*it.qty)}\n`; });
+  text += `\nИтого: ${money(s.total)}`;
+  if(s.returned) text += `\nВозврат: ${money(s.returned)}`;
+  const d = document.createElement('div');
+  d.style.cssText='position:fixed;inset:0;background:#0008;z-index:150;overflow:auto;padding:16px';
+  d.innerHTML = `<div class="card" style="background:#fff"><h3>Накладная</h3>
+    <pre style="white-space:pre-wrap;font-family:inherit">${text}</pre>
+    <button class="sec" onclick="navigator.clipboard.writeText(\`${text.replace(/`/g,"'")}\`);alert('Скопировано')">Копировать</button>
+    <button class="sec" onclick="this.parentNode.parentNode.remove()">Закрыть</button></div>`;
+  d.onclick = e => { if(e.target===d) d.remove(); };
+  document.body.appendChild(d);
+}
+function openReturn(saleId){
+  const s = DB.sales.find(x=>x.id===saleId); if(!s) return;
+  const items = s.items.map((it,idx)=>`${idx}: ${it.name} ×${it.qty} — ${money(it.price)}`).join('\n');
+  const input = prompt('Возврат. Номер позиции и кол-во через пробел\n'+items+'\n\nНапример: 0 1');
+  if(!input) return;
+  const parts = input.trim().split(/\s+/);
+  const idx = +parts[0], qty = +parts[1]||1;
+  const it = s.items[idx];
+  if(!it){ alert('Нет такой позиции'); return; }
+  if(qty > it.qty){ alert('Больше, чем в продаже'); return; }
+  const amount = it.price * qty;
+  const prod = DB.products.find(x=>x.id===it.id);
+  if(prod) prod.stock += qty;
+  if(s.payment==='debt'){
+    const c = DB.clients.find(x=>x.name===s.client);
+    if(c) c.debt = Math.max(0, c.debt - amount);
+  } else if(s.payment==='prepay'){
+    const c = DB.clients.find(x=>x.name===s.client);
+    if(c) c.prepay += amount;
+  } else {
+    DB.ops.push({date:new Date().toISOString(), type:'refund', amount, method:s.payment, note:'Возврат: '+it.name});
+  }
+  it.qty -= qty;
+  s.returned = (s.returned||0) + amount;
+  s.returnItems = s.returnItems||[];
+  s.returnItems.push({name:it.name, qty, amount, date:new Date().toISOString()});
+  save(); renderSalesHistory(); renderProducts();
+  alert('Возврат на '+money(amount));
+}
+
+/* ================= ОТЧЁТ ================= */
+function inRange(dateStr, from, to){
+  const d = dateStr.slice(0,10);
+  if(from && d < from) return false;
+  if(to && d > to) return false;
+  return true;
+}
+function switchSub(name){
+  document.querySelectorAll('.subtab button').forEach(b=>b.classList.toggle('active', b.dataset.sub===name));
+  ['summary','debts','prepays','chart'].forEach(s=>el('rep-'+s).style.display = s===name?'':'none');
+}
+function renderReport(){
+  const from = val('rep-from'), to = val('rep-to');
+  let cash=0, transfer=0, prepayUsed=0, debtGiven=0, revenue=0, profit=0;
+  let prepayIn=0, debtPaid=0, expenses=0, refunds=0;
+  DB.sales.forEach(s=>{
+    if(!inRange(s.date, from, to)) return;
+    revenue += s.total - (s.returned||0);
+    s.items.forEach(i=> profit += (i.price - i.buy)*i.qty);
+    (s.returnItems||[]).forEach(r=>{
+      const it = s.items.find(x=>x.name===r.name);
+      if(it) profit -= (it.price - it.buy)*r.qty;
+    });
+    if(s.payment==='cash') cash += s.total;
+    else if(s.payment==='transfer') transfer += s.total;
+    else if(s.payment==='prepay') prepayUsed += s.total;
+    else if(s.payment==='debt') debtGiven += s.total;
+  });
+  DB.ops.forEach(o=>{
+    if(!inRange(o.date, from, to)) return;
+    if(o.type==='prepay_in'){ prepayIn += o.amount; if(o.method==='cash') cash+=o.amount; else transfer+=o.amount; }
+    if(o.type==='debt_pay'){ debtPaid += o.amount; if(o.method==='cash') cash+=o.amount; else transfer+=o.amount; }
+    if(o.type==='expense') expenses += o.amount;
+    if(o.type==='refund'){ refunds += o.amount; if(o.method==='cash') cash-=o.amount; else transfer-=o.amount; }
+  });
+  const totalDebt = DB.clients.reduce((s,c)=>s+c.debt,0);
+  const totalPrepay = DB.clients.reduce((s,c)=>s+c.prepay,0);
+  el('rep-summary').innerHTML = `
+    <p class="big">Выручка: ${money(revenue)}</p>
+    <p>Прибыль: <b class="${profit>=0?'ok':'bad'}">${money(profit)}</b></p>
+    <hr>
+    <p>Наличными: <b>${money(cash)}</b></p>
+    <p>Переводом: <b>${money(transfer)}</b></p>
+    <p>Из предоплаты: <b>${money(prepayUsed)}</b></p>
+    <p>В долг: <b class="bad">${money(debtGiven)}</b></p>
+    <p>Принято предоплат: <b>${money(prepayIn)}</b></p>
+    <p>Погашено долгов: <b>${money(debtPaid)}</b></p>
+    <p>Возвраты: <b class="bad">${money(refunds)}</b></p>
+    <p>Расходы: <b class="bad">${money(expenses)}</b></p>
+    <hr>
+    <p class="muted">Всего должны вам: ${money(totalDebt)}</p>
+    <p class="muted">Предоплаты на балансе: ${money(totalPrepay)}</p>
+  `;
+  const debtors = DB.clients.filter(c=>c.debt>0).sort((a,b)=>b.debt-a.debt);
+  el('rep-debts').innerHTML = debtors.length ?
+    '<table><tr><th>Клиент</th><th>Долг</th></tr>' +
+    debtors.map(c=>`<tr><td>${c.name}</td><td class="bad">${money(c.debt)}</td></tr>`).join('') +
+    `</table><p class="muted">Итого: ${money(totalDebt)}</p>` : '<p class="muted">Долгов нет</p>';
+  const prepayers = DB.clients.filter(c=>c.prepay>0).sort((a,b)=>b.prepay-a.prepay);
+  el('rep-prepays').innerHTML = prepayers.length ?
+    '<table><tr><th>Клиент</th><th>Предоплата</th></tr>' +
+    prepayers.map(c=>`<tr><td>${c.name}</td><td class="ok">${money(c.prepay)}</td></tr>`).join('') +
+    `</table><p class="muted">Итого: ${money(totalPrepay)}</p>` : '<p class="muted">Предоплат нет</p>';
+  const byDay = {};
+  DB.sales.forEach(s=>{
+    if(!inRange(s.date, from, to)) return;
+    const d = s.date.slice(0,10);
+    byDay[d] = (byDay[d]||0) + s.total - (s.returned||0);
+  });
+  const days = Object.keys(byDay).sort();
+  const max = Math.max(1, ...Object.values(byDay));
+  el('rep-chart').innerHTML = days.length ?
+    days.map(d=>`<div class="bar-row">
+      <span class="lbl">${d.slice(5)}</span>
+      <div class="barwrap"><div class="bar" style="width:${byDay[d]/max*100}%"></div></div>
+      <span>${Math.round(byDay[d])}₽</span>
+    </div>`).join('') + `<p class="muted">Максимум: ${money(max)}</p>`
+    : '<p class="muted">Нет продаж за период</p>';
+}
+
+/* ================= CSV ================= */
+function exportCSV(kind){
+  let rows = [];
+  if(kind==='sales'){
+    rows.push(['Дата','Сумма','Оплата','Клиент','Возврат']);
+    DB.sales.forEach(s=>rows.push([new Date(s.date).toLocaleString('ru-RU'), s.total,
+      ({cash:'нал',transfer:'перевод',debt:'долг',prepay:'предоплата'})[s.payment], s.client||'', s.returned||0]));
+  } else if(kind==='products'){
+    rows.push(['Название','Категория','Закупка','Цена','Остаток','Штрихкод','Ед.изм.','Поставщик']);
+    DB.products.forEach(p=>rows.push([p.name, p.cat||'', p.buy, p.sell, p.stock, p.barcode||'', p.unit||'', p.supplier||'']));
+  } else if(kind==='clients'){
+    rows.push(['Клиент','Долг','Предоплата']);
+    DB.clients.forEach(c=>rows.push([c.name, c.debt, c.prepay]));
+  }
+  const csv = rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(';')).join('\n');
+  const blob = new Blob(['\ufeff'+csv], {type:'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `export-${kind}-${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+}
+
+/* ================= ЭКСПОРТ / ИМПОРТ ================= */
+function exportData(){
+  const blob = new Blob([JSON.stringify(DB,null,2)],{type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'shop-backup-'+new Date().toISOString().slice(0,10)+'.json';
+  a.click();
+  DB.settings.lastBackup = new Date().toISOString(); save();
+}
+async function exportFullBackup(){
+  const keys = await photoAllKeys();
+  const photos = {};
+  for(const k of keys){
+    const data = await photoGet(k);
+    if(data) photos[k] = data;
+  }
+  const full = {db: DB, photos};
+  const blob = new Blob([JSON.stringify(full)],{type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'shop-full-backup-'+new Date().toISOString().slice(0,10)+'.json';
+  a.click();
+  alert('Полная копия с '+keys.length+' файлами (фото + QR) скачана');
+}
+function importData(e){
+  const f = e.target.files[0]; if(!f) return;
+  const r = new FileReader();
+  r.onload = async () => {
+    try{
+      const d = JSON.parse(r.result);
+      if(d.db && d.photos){
+        if(!confirm('Заменить все данные и фото/QR?')) return;
+        Object.assign(DB, d.db);
+        DB.settings = Object.assign({pin:'',autoBackup:false,lastBackup:''}, d.db.settings||{});
+        const db = await openPhotoDB();
+        const tx = db.transaction(PHOTO_STORE, 'readwrite');
+        const store = tx.objectStore(PHOTO_STORE);
+        store.clear();
+        for(const k of Object.keys(d.photos)) store.put(d.photos[k], k);
+        tx.oncomplete = () => { save(); location.reload(); };
+      } else {
+        if(!confirm('Заменить все данные (без фото)?')) return;
+        Object.assign(DB, d);
+        DB.settings = Object.assign({pin:'',autoBackup:false,lastBackup:''}, d.settings||{});
+        save(); location.reload();
+      }
+    }catch(err){ alert('Ошибка файла'); }
+  };
+  r.readAsText(f);
+}
+function toggleAutoBackup(){
+  DB.settings.autoBackup = el('auto-backup').checked; save();
+  if(DB.settings.autoBackup) checkAutoBackup();
+}
+function checkAutoBackup(){
+  if(!DB.settings.autoBackup) return;
+  const last = DB.settings.lastBackup ? new Date(DB.settings.lastBackup) : null;
+  if(!last || last.toDateString() !== new Date().toDateString()){
+    if(confirm('Сегодня копия ещё не сделана. Скачать сейчас?')) exportData();
+  }
+}
+function clearAll(){
+  if(!confirm('Удалить ВСЕ данные (включая фото и QR)?')) return;
+  if(!confirm('Точно?')) return;
+  localStorage.removeItem('shopdb');
+  clearAllPhotos();
+  setTimeout(()=>location.reload(), 500);
+}
+async function clearAllPhotos(){
+  if(!confirm('Удалить все фото товаров и QR?')) return;
+  const db = await openPhotoDB();
+  const tx = db.transaction(PHOTO_STORE, 'readwrite');
+  tx.objectStore(PHOTO_STORE).clear();
+  tx.oncomplete = () => {
+    DB.products.forEach(p=>p.hasPhoto = false);
+    DB.settings.qr = false;
+    save();
+    for(const k in photoCache) delete photoCache[k];
+    renderProducts(); renderQrSettings();
+    alert('Все фото и QR удалены');
+  };
+}
+async function showStorageInfo(){
+  const n = await photoCount();
+  const keys = await photoAllKeys();
+  let bytes = 0;
+  for(const k of keys){ const d = photoCache[k] || await photoGet(k); if(d) bytes += d.length; }
+  const jsonSize = new Blob([JSON.stringify(DB)]).size;
+  el('storage-info').innerHTML = `
+    Товаров: ${DB.products.length}<br>
+    Файлов (фото + QR): ${n} (~${Math.round(bytes/1024)} КБ)<br>
+    Данные: ~${Math.round(jsonSize/1024)} КБ<br>
+    Клиентов: ${DB.clients.length}, продаж: ${DB.sales.length}
+  `;
+}
+
+/* ================= УВЕДОМЛЕНИЕ О ДОЛГАХ ================= */
+function checkDebtsNotification(){
+  const debtors = DB.clients.filter(c=>c.debt>0);
+  if(debtors.length && DB.settings.lastDebtNotify !== new Date().toDateString()){
+    const total = debtors.reduce((s,c)=>s+c.debt,0);
+    setTimeout(()=>{
+      if(confirm(`⚠️ Долги у ${debtors.length} клиент(ов) на ${money(total)}.\nПоказать список?`)){
+        document.querySelector('.tabs button[data-tab="clients"]').click();
+      }
+    }, 500);
+    DB.settings.lastDebtNotify = new Date().toDateString(); save();
+  }
+}
+
+/* ================= СТАРТ ================= */
+load();
+const now = new Date();
+el('rep-from').value = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0,10);
+el('rep-to').value = now.toISOString().slice(0,10);
+if(!DB.products.length && !DB.clients.length){
+  DB.products.push({id:1,name:'Пример товара',buy:50,sell:100,stock:10,cat:'Демо',barcode:'',unit:'шт.',supplier:'',hasPhoto:false});
+  save();
+}
+renderSale(); renderProducts(); renderRestockSelect(); renderClients(); renderReport(); renderQrSettings();
+if(DB.settings.autoBackup) el('auto-backup').checked = true;
+checkLock();
+checkAutoBackup();
+checkDebtsNotification();
+</script>
+</body>
+</html>
