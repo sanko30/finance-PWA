@@ -7,8 +7,8 @@ const nextConfig: NextConfig = {
   },
   reactStrictMode: true,
 
-  // Игнорируем папку examples — это демо-код от сэндбокса, не часть приложения.
-  // Он тянет socket.io-client, который мы не используем.
+  // Папка examples исключена из проверки TypeScript через tsconfig.json:
+  // это демо-код, не часть приложения, и ему не нужны production-зависимости.
   pageExtensions: ["ts", "tsx", "js", "jsx"],
 
   // Заголовки для корректной работы PWA и Service Worker.
