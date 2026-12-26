@@ -24,6 +24,7 @@ import {
   Shield,
   Palette,
   Database,
+  Store,
 } from "lucide-react";
 import type { CategoryKind } from "@/lib/finance/types";
 
@@ -235,6 +236,31 @@ export function MoreScreen() {
               </div>
             ))}
           </div>
+        </Card>
+      </div>
+
+      {/* Магазин */}
+      <div className="space-y-2">
+        <h3 className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Магазин
+        </h3>
+        <Card className="border-border/40 divide-y divide-border/40">
+          <a
+            href="/shop.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex w-full items-center gap-3 p-4 text-left hover:bg-muted/30"
+          >
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-500/15">
+              <Store size={16} className="text-teal-400" />
+            </span>
+            <div className="flex-1">
+              <div className="text-sm font-medium">Учёт товара (магазин)</div>
+              <div className="text-xs text-muted-foreground">
+                Касса, склад и клиенты розницы — в новой вкладке
+              </div>
+            </div>
+          </a>
         </Card>
       </div>
 

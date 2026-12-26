@@ -1,6 +1,6 @@
 // Service Worker для PWA — кеширует статику и работает оффлайн.
-const CACHE = "fintrack-v1";
-const PRECACHE = ["/", "/manifest.webmanifest", "/icon.svg", "/icon-192.png", "/icon-512.png"];
+const CACHE = "fintrack-v2";
+const PRECACHE = ["/", "/shop.html", "/manifest.webmanifest", "/icon.svg", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
