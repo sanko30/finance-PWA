@@ -52,6 +52,7 @@ interface FinanceStore extends FinanceState {
   // Data management
   exportData: () => string;
   importData: (json: string) => boolean;
+  importZenMoneyCSV: (csv: string) => { imported: number; skipped: number; errors: number } | null;
   resetAll: () => void;
   loadDemo: () => void;
 }
@@ -397,18 +398,130 @@ export const useFinanceStore = create<FinanceStore>()(
         try {
           const data = JSON.parse(json);
           if (!data || typeof data !== "object") return false;
-          set({
-            accounts: data.accounts ?? [],
-            categories: data.categories ?? DEFAULT_CATEGORIES,
-            transactions: data.transactions ?? [],
-            budgets: data.budgets ?? [],
-            recurring: data.recurring ?? [],
-            settings: { ...defaultSettings, ...(data.settings ?? {}) },
+          set((s) => {
+            const accounts = [...s.accounts];
+            const categories = [...s.categories];
+            const byName = (a: { name: string }, b: { name: string }) => a.name.trim().toLocaleLowerCase() === b.name.trim().toLocaleLowerCase();
+            for (const a of (Array.isArray(data.accounts) ? data.accounts : [])) {
+              if (a?.name && !accounts.some((x) => byName(x, a))) accounts.push(a);
+            }
+            for (const cat of (Array.isArray(data.categories) ? data.categories : [])) {
+              if (cat?.name && !categories.some((x) => x.kind === cat.kind && byName(x, cat))) categories.push(cat);
+            }
+            const transactions = [...s.transactions];
+            const knownIds = new Set(transactions.map((x) => x.id));
+            for (const tx of (Array.isArray(data.transactions) ? data.transactions : [])) {
+              if (tx?.id && !knownIds.has(tx.id)) { transactions.push(tx); knownIds.add(tx.id); }
+            }
+            const budgets = [...s.budgets];
+            for (const item of (Array.isArray(data.budgets) ? data.budgets : [])) {
+              if (item?.id && !budgets.some((x) => x.id === item.id)) budgets.push(item);
+            }
+            const recurring = [...s.recurring];
+            for (const item of (Array.isArray(data.recurring) ? data.recurring : [])) {
+              if (item?.id && !recurring.some((x) => x.id === item.id)) recurring.push(item);
+            }
+            return { accounts, categories, transactions, budgets, recurring };
           });
           return true;
         } catch {
           return false;
         }
+      },
+      importZenMoneyCSV: (csv) => {
+        try {
+          const parse = (line: string, delimiter: string) => {
+            const out: string[] = []; let value = ""; let quoted = false;
+            for (let i = 0; i < line.length; i++) {
+              const ch = line[i];
+              if (ch === '"') { if (quoted && line[i + 1] === '"') { value += '"'; i++; } else quoted = !quoted; }
+              else if (ch === delimiter && !quoted) { out.push(value); value = ""; }
+              else value += ch;
+            }
+            out.push(value); return out;
+          };
+          const clean = csv.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+          const lines = clean.split("\n").filter((x) => x.trim().length > 0);
+          if (lines.length < 2) return null;
+          const delimiter = (lines[0].match(/;/g)?.length ?? 0) > (lines[0].match(/,/g)?.length ?? 0) ? ";" : ",";
+          const headers = parse(lines[0], delimiter).map((x) => x.trim());
+          const required = ["date", "outcomeAccountName", "outcome", "incomeAccountName", "income"];
+          if (!required.every((x) => headers.includes(x))) return null;
+          const col = (row: string[], name: string) => row[headers.indexOf(name)]?.trim() ?? "";
+          const rows = lines.slice(1).map((line) => parse(line, delimiter));
+          const current = get();
+          const accounts = [...current.accounts];
+          const categories = [...current.categories];
+          const accountMap = new Map<string, string>();
+          const categoryMap = new Map<string, string>();
+          const accountFor = (raw: string) => {
+            const name = raw.trim() || "Импортированный счёт";
+            const key = name.toLocaleLowerCase();
+            if (accountMap.has(key)) return accountMap.get(key)!;
+            let account = accounts.find((x) => x.name.trim().toLocaleLowerCase() === key);
+            if (!account) {
+              const id = uid();
+              account = { id, name, type: /налич/i.test(name) ? "cash" : "card", balance: 0, color: "#64748b", createdAt: new Date().toISOString() };
+              accounts.push(account);
+            }
+            accountMap.set(key, account.id); return account.id;
+          };
+          const categoryFor = (raw: string, kind: "income" | "expense") => {
+            const name = raw.trim() || (kind === "income" ? "Другие доходы" : "Другие расходы");
+            const key = kind + ":" + name.toLocaleLowerCase();
+            if (categoryMap.has(key)) return categoryMap.get(key)!;
+            let category = categories.find((x) => x.kind === kind && x.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase());
+            if (!category) {
+              const id = uid();
+              category = { id, name, kind, icon: kind === "income" ? "Wallet" : "CircleEllipsis", color: kind === "income" ? "#10b981" : "#64748b" };
+              categories.push(category);
+            }
+            categoryMap.set(key, category.id); return category.id;
+          };
+          const fingerprint = (tx: Transaction, acc: Account[], cats: Category[]) => [
+            tx.date.slice(0, 10), tx.type, tx.amount,
+            acc.find((a) => a.id === tx.accountId)?.name.trim().toLowerCase(),
+            tx.toAccountId ? acc.find((a) => a.id === tx.toAccountId)?.name.trim().toLowerCase() : "",
+            tx.categoryId ? cats.find((x) => x.id === tx.categoryId)?.name.trim().toLowerCase() : "",
+            (tx.note ?? "").trim().toLowerCase(),
+          ].join("|");
+          const seen = new Set(current.transactions.map((tx) => fingerprint(tx, accounts, categories)));
+          const additions: Transaction[] = [];
+          let skipped = 0; let errors = 0;
+          for (const row of rows) {
+            const date = col(row, "date");
+            const outcome = Number((col(row, "outcome") || "0").replace(",", "."));
+            const income = Number((col(row, "income") || "0").replace(",", "."));
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(outcome) || !Number.isFinite(income) || (outcome <= 0 && income <= 0)) { errors++; continue; }
+            const outName = col(row, "outcomeAccountName");
+            const inName = col(row, "incomeAccountName");
+            const isTransfer = outcome > 0 && income > 0;
+            const type = isTransfer ? "transfer" : outcome > 0 ? "expense" : "income";
+            const accountId = accountFor(type === "income" ? inName : outName);
+            const toAccountId = isTransfer ? accountFor(inName) : undefined;
+            if (isTransfer && accountId === toAccountId) { errors++; continue; }
+            const amount = Math.round((type === "income" ? income : outcome) * 100);
+            const categoryId = type === "transfer" ? undefined : categoryFor(col(row, "categoryName"), type);
+            const note = [col(row, "payee"), col(row, "comment")].filter(Boolean).join(" — ") || undefined;
+            const txDate = new Date(date + "T12:00:00").toISOString();
+            const tx: Transaction = { id: uid(), type, amount, accountId, toAccountId, categoryId, note, date: txDate, createdAt: new Date().toISOString() };
+            const key = fingerprint(tx, accounts, categories);
+            if (seen.has(key)) { skipped++; continue; }
+            seen.add(key); additions.push(tx);
+          }
+          if (additions.length === 0 && errors > 0 && skipped === 0) return { imported: 0, skipped, errors };
+          const balances = new Map(accounts.map((a) => [a.id, a.balance]));
+          for (const tx of additions) {
+            if (tx.type === "expense") balances.set(tx.accountId, (balances.get(tx.accountId) ?? 0) - tx.amount);
+            else if (tx.type === "income") balances.set(tx.accountId, (balances.get(tx.accountId) ?? 0) + tx.amount);
+            else if (tx.toAccountId) {
+              balances.set(tx.accountId, (balances.get(tx.accountId) ?? 0) - tx.amount);
+              balances.set(tx.toAccountId, (balances.get(tx.toAccountId) ?? 0) + tx.amount);
+            }
+          }
+          set({ accounts: accounts.map((a) => ({ ...a, balance: balances.get(a.id) ?? a.balance })), categories, transactions: [...additions.reverse(), ...current.transactions] });
+          return { imported: additions.length, skipped, errors };
+        } catch { return null; }
       },
       resetAll: () =>
         set({
