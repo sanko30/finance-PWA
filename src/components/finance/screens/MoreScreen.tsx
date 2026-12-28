@@ -33,12 +33,14 @@ export function MoreScreen() {
   const updateSettings = useFinanceStore((s) => s.updateSettings);
   const exportData = useFinanceStore((s) => s.exportData);
   const importData = useFinanceStore((s) => s.importData);
+  const importZenMoneyCSV = useFinanceStore((s) => s.importZenMoneyCSV);
   const resetAll = useFinanceStore((s) => s.resetAll);
   const loadDemo = useFinanceStore((s) => s.loadDemo);
   const addCategory = useFinanceStore((s) => s.addCategory);
   const deleteCategory = useFinanceStore((s) => s.deleteCategory);
 
   const fileRef = useRef<HTMLInputElement>(null);
+  const csvFileRef = useRef<HTMLInputElement>(null);
   const [resetOpen, setResetOpen] = useState(false);
   const [catDialog, setCatDialog] = useState(false);
   const [catName, setCatName] = useState("");
@@ -84,14 +86,29 @@ export function MoreScreen() {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (ev) => {
-      const text = ev.target?.result as string;
-      const ok = importData(text);
-      if (ok) {
-        toast.success("Данные импортированы");
+      const content = ev.target?.result as string;
+      const ok = importData(content);
+      if (ok) toast.success("Данные JSON объединены с существующими");
+      else toast.error("Не удалось прочитать JSON-файл");
+    };
+    reader.onerror = () => toast.error("Ошибка чтения файла");
+    reader.readAsText(file);
+    e.target.value = "";
+  };
+
+  const handleCSVImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const result = importZenMoneyCSV(ev.target?.result as string);
+      if (!result) {
+        toast.error("Не удалось распознать CSV. Поддерживается экспорт Zenmoney.");
       } else {
-        toast.error("Не удалось прочитать файл");
+        toast.success(`Импортировано: ${result.imported}; пропущено повторов: ${result.skipped}; ошибок: ${result.errors}`);
       }
     };
+    reader.onerror = () => toast.error("Ошибка чтения CSV");
     reader.readAsText(file);
     e.target.value = "";
   };
@@ -303,16 +320,23 @@ export function MoreScreen() {
               <Upload size={16} className="text-violet-400" />
             </span>
             <div className="flex-1">
-              <div className="text-sm font-medium">Импорт из JSON</div>
-              <div className="text-xs text-muted-foreground">Восстановить из резервной копии</div>
+              <div className="text-sm font-medium">Импорт данных — JSON</div>
+              <div className="text-xs text-muted-foreground">Объединить резервную копию с текущими данными</div>
             </div>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".json,application/json"
-              onChange={handleImport}
-              className="hidden"
-            />
+            <input ref={fileRef} type="file" accept=".json,application/json" onChange={handleImport} className="hidden" />
+          </button>
+          <button
+            onClick={() => csvFileRef.current?.click()}
+            className="flex w-full items-center gap-3 p-4 text-left hover:bg-muted/30"
+          >
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-cyan-500/15">
+              <Upload size={16} className="text-cyan-400" />
+            </span>
+            <div className="flex-1">
+              <div className="text-sm font-medium">Импорт данных — CSV</div>
+              <div className="text-xs text-muted-foreground">Zenmoney: операции, счета и категории; без дубликатов</div>
+            </div>
+            <input ref={csvFileRef} type="file" accept=".csv,text/csv" onChange={handleCSVImport} className="hidden" />
           </button>
           <button
             onClick={() => {
