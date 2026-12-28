@@ -6,6 +6,7 @@
 
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { indexedDBStorage } from "@/lib/offline-storage";
 import { uid } from "@/lib/finance/format";
 import { useFinanceStore } from "@/store/finance-store";
 
@@ -504,7 +505,7 @@ export const useShopStore = create<ShopState>()(
     }),
     {
       name: STORAGE_KEY,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => indexedDBStorage),
       partialize: (s) => ({
         products: s.products,
         clients: s.clients,

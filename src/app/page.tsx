@@ -11,6 +11,7 @@ import { RecurringScreen } from "@/components/finance/screens/RecurringScreen";
 import { MoreScreen } from "@/components/finance/screens/MoreScreen";
 import { ShopScreen } from "@/components/finance/screens/ShopScreen";
 import { TransactionDialog } from "@/components/finance/TransactionDialog";
+import { OfflineStatus } from "@/components/finance/OfflineStatus";
 import { Button } from "@/components/ui/button";
 import { Home, ListOrdered, Wallet, PiggyBank, BarChart3, MoreHorizontal, Plus, Repeat, RefreshCw, Store } from "lucide-react";
 import type { Transaction, TransactionType } from "@/lib/finance/types";
@@ -168,8 +169,11 @@ export default function FinanceApp() {
                 <span className="text-xs text-muted-foreground">· {tabLabel(tab)}</span>
               )}
             </div>
-            <div className="text-xs text-muted-foreground capitalize">
-              {format(new Date(), "d MMM", { locale: ru })}
+            <div className="flex items-center gap-3">
+              <OfflineStatus />
+              <div className="text-xs text-muted-foreground capitalize">
+                {format(new Date(), "d MMM", { locale: ru })}
+              </div>
             </div>
           </div>
         </header>

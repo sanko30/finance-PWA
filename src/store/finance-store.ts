@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { indexedDBStorage } from "@/lib/offline-storage";
 import type {
   Account,
   Budget,
@@ -432,7 +433,7 @@ export const useFinanceStore = create<FinanceStore>()(
     }),
     {
       name: STORAGE_KEY,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => indexedDBStorage),
       partialize: (s) => ({
         accounts: s.accounts,
         categories: s.categories,
